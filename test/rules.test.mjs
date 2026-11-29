@@ -9,6 +9,7 @@ import { resolveScanPath } from "../lib/paths.mjs";
 import { scanCode, scanDockerfile } from "../rules/code.mjs";
 import { scanKubernetes, indexServiceAccounts } from "../rules/kubernetes.mjs";
 import { scanProject, EXCEPTION_FILE, SKIP_DIRS } from "../lib/scan.mjs";
+import { spawnSync } from "child_process";
 
 const ids = (f) => f.map((x) => x.ruleId).sort();
 const parse = (y) => parseAllDocuments(y).map((d) => d.toJS());
@@ -592,4 +593,57 @@ test("modules Checkov downloaded into .external_modules are not read as the proj
 test("the skipped directories hold every entry of wolfproof's list", () => {
   const wolfproof = [".git", ".terraform", ".external_modules", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"];
   assert.deepEqual(wolfproof.filter((d) => !SKIP_DIRS.has(d)), []);
+});
+
+// Skipping .external_modules by its name alone also skipped a project's own files committed there: a
+// Deployment with no ServiceAccount at .external_modules/app/web.yaml blocked in the v1.0.4 walk and
+// passed once the directory was skipped. What git tracks there is the project's own and is read;
+// what Checkov downloaded is untracked, and is not.
+test("files git tracks under .external_modules are the project's own; untracked ones are skipped", () => {
+  const deployment = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  template:\n    spec:\n      containers:\n        - name: web\n          image: example.com/web:1\n";
+  const dir = withDir({
+    "README.md": "x\n",
+    ".external_modules/app/web.yaml": deployment,
+    ".external_modules/github.com/terraform-aws-modules/terraform-aws-eks/0123abc/examples/karpenter/inflate.yaml": deployment,
+  });
+  const git = (...a) => spawnSync("git", ["-C", dir, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a], { encoding: "utf8" });
+  try {
+    git("init", "-q", "-b", "main");
+    git("add", "README.md", ".external_modules/app/web.yaml");
+    git("commit", "-qm", "x");
+    const r = scanProject(dir);
+    assert.deepEqual(r.findings.map((f) => [f.file, f.ruleId]), [[path.join(".external_modules", "app", "web.yaml"), "identity.default-sa"]]);
+    // The downloaded example beside it is untracked, and not read.
+    assert.equal(r.counts.filesScanned, 1);
+    // A project in no git repository keeps the skip by name.
+    const plain = withDir({ ".external_modules/app/web.yaml": deployment });
+    try {
+      assert.deepEqual(scanProject(plain).findings, []);
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a git hook's environment does not change which files are tracked", () => {
+  const dir = withDir({ ".external_modules/app/web.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  template:\n    spec:\n      containers:\n        - name: web\n          image: example.com/web:1\n" });
+  const git = (...a) => spawnSync("git", ["-C", dir, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...a], { encoding: "utf8" });
+  const saved = { ...process.env };
+  try {
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-qm", "x");
+    // The variables git sets for a pre-commit hook, pointing somewhere else.
+    process.env.GIT_DIR = path.join(tmpdir(), "nowhere", ".git");
+    process.env.GIT_INDEX_FILE = path.join(tmpdir(), "nowhere", "index");
+    assert.equal(scanProject(dir).findings.length, 1);
+  } finally {
+    for (const k of ["GIT_DIR", "GIT_INDEX_FILE"]) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -8,7 +8,7 @@ import { parseAllDocuments } from "yaml";
 import { resolveScanPath } from "../lib/paths.mjs";
 import { scanCode, scanDockerfile } from "../rules/code.mjs";
 import { scanKubernetes, indexServiceAccounts } from "../rules/kubernetes.mjs";
-import { scanProject, EXCEPTION_FILE } from "../lib/scan.mjs";
+import { scanProject, EXCEPTION_FILE, SKIP_DIRS } from "../lib/scan.mjs";
 
 const ids = (f) => f.map((x) => x.ruleId).sort();
 const parse = (y) => parseAllDocuments(y).map((d) => d.toJS());
@@ -559,4 +559,37 @@ test("a workload with no ServiceAccount is still flagged as running as default",
   );
   const findings = scanKubernetes(docs, indexServiceAccounts(docs), "k8s/deployment.yaml");
   assert.ok(findings.some((f) => /default/i.test(JSON.stringify(f))));
+});
+
+// wolfproof runs Checkov with --download-external-modules, which writes module sources into
+// <terraform dir>/.external_modules/, inside the project. A project using terraform-aws-modules/eks
+// then had two blocking "runs as the default ServiceAccount" findings from that module's own
+// examples, files the project never wrote.
+test("modules Checkov downloaded into .external_modules are not read as the project's manifests", () => {
+  const deployment = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: inflate\nspec:\n  template:\n    spec:\n      containers:\n        - name: inflate\n          image: public.ecr.aws/eks-distro/kubernetes/pause:3.7\n";
+  const examples = "terraform/.external_modules/github.com/terraform-aws-modules/terraform-aws-eks/0123abc/examples";
+  const dir = withDir({
+    "terraform/main.tf": 'module "eks" {\n  source = "terraform-aws-modules/eks/aws"\n}\n',
+    [`${examples}/karpenter/inflate.yaml`]: deployment,
+    [`${examples}/eks-auto-mode/deployment.yaml`]: deployment,
+  });
+  try {
+    const r = scanProject(dir);
+    assert.deepEqual(r.findings, []);
+    assert.equal(r.counts.filesScanned, 0);
+    // The same manifest in the project's own tree is still read.
+    writeFileSync(path.join(dir, "inflate.yaml"), deployment);
+    assert.deepEqual(scanProject(dir).findings.map((f) => [f.file, f.ruleId]), [["inflate.yaml", "identity.default-sa"]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// wolfproof's agent/skip-dirs.mjs is the list its own walks skip, and this scan runs inside its gate:
+// a directory wolfproof skips and this reads is findings from code the project did not write. The two
+// cannot share the constant (wolfproof loads this package as an optional control), so its entries
+// are written here, and a new one there has to be added to both.
+test("the skipped directories hold every entry of wolfproof's list", () => {
+  const wolfproof = [".git", ".terraform", ".external_modules", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"];
+  assert.deepEqual(wolfproof.filter((d) => !SKIP_DIRS.has(d)), []);
 });

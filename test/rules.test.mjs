@@ -734,3 +734,26 @@ test("a directory skipped by name because git could not say is named in the repo
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+// On macOS a committed file can be on disk under another case or Unicode form than git lists, with a
+// clean git status. Where names are told apart, the two are two files and both are read.
+test("a committed file whose name on disk differs in case or Unicode form is read", () => {
+  const E = "\u00e9";
+  for (const [committed, onDisk] of [
+    [".external_modules/app/Web.yaml", ".external_modules/app/web.yaml"],
+    [`.external_modules/${E.normalize("NFC")}/web.yaml`, `.external_modules/${E.normalize("NFD")}/web.yaml`],
+    [`.external_modules/${E.normalize("NFD")}/web.yaml`, `.external_modules/${E.normalize("NFC")}/web.yaml`],
+    ["App/.External_Modules/web.yaml", "app/.external_modules/web.yaml"],
+  ]) {
+    const dir = withDir({ [committed]: WEB });
+    try {
+      commitAll(dir);
+      rmSync(path.join(dir, committed.split("/")[0]), { recursive: true });
+      mkdirSync(path.dirname(path.join(dir, onDisk)), { recursive: true });
+      writeFileSync(path.join(dir, onDisk), WEB);
+      assert.equal(scanProject(dir).findings.length, 1, committed);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

@@ -177,6 +177,10 @@ Only `PATH`, `HOME` and `SCAN_ROOT` survive startup. Everything else in `process
   an integration test.
 - **Rules are literal, not semantic.** Call-site patterns for known connectors. A novel wrapper
   around a password login will pass.
+- **`.external_modules/` is read only where git tracks it.** Checkov downloads modules there, and
+  those are not the project's. A file git tracks, in a submodule too, is. Where git cannot say (no
+  repository, or one it will not answer for) the directory is skipped by name and the report names it
+  under `skippedByName`.
 - **The Terraform half lives elsewhere.** `aws.iam.access-key-created` and
   `aws.iam.user-as-service-identity` are in
   [terraform-guard-mcp](https://github.com/tjwitko/terraform-guard-mcp), where the plan engine

@@ -647,3 +647,90 @@ test("a git hook's environment does not change which files are tracked", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The rest of what a project can commit there.
+const WEB = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  template:\n    spec:\n      containers:\n        - name: web\n          image: example.com/web:1\n";
+const gitIn = (cwd, ...a) => {
+  const env = { ...process.env };
+  for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_NAMESPACE"]) delete env[k];
+  const r = spawnSync("git", ["-C", cwd, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=always", ...a], { encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+};
+const commitAll = (dir) => {
+  gitIn(dir, "init", "-q");
+  gitIn(dir, "add", "-A", "-f");
+  gitIn(dir, "commit", "-qm", "x");
+};
+const files = (dir, opts) => scanProject(dir, opts).findings.map((f) => f.file.split(path.sep).join("/")).sort();
+
+test("a file committed in an .external_modules inside another is read", () => {
+  const dir = withDir({ ".external_modules/a/.external_modules/b/web.yaml": WEB });
+  try {
+    commitAll(dir);
+    mkdirSync(path.join(dir, ".external_modules/a/.external_modules/c"));
+    writeFileSync(path.join(dir, ".external_modules/a/.external_modules/c/web.yaml"), WEB);
+    assert.deepEqual(files(dir), [".external_modules/a/.external_modules/b/web.yaml"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a submodule's files are the project's own, checked out or not", () => {
+  const top = withDir({ "mod/web.yaml": WEB, "mod/.external_modules/in/web.yaml": WEB, "proj/README.md": "x\n" });
+  const [mod, dir, clone] = ["mod", "proj", "clone"].map((d) => path.join(top, d));
+  try {
+    commitAll(mod);
+    commitAll(dir);
+    gitIn(dir, "submodule", "--quiet", "add", mod, ".external_modules/sub");
+    gitIn(dir, "submodule", "--quiet", "add", mod, "vendor/mod");
+    gitIn(dir, "commit", "-qm", "y");
+    // Beside them, a file nobody committed.
+    writeFileSync(path.join(dir, ".external_modules/sub/other.yaml"), WEB);
+    assert.deepEqual(files(dir), [".external_modules/sub/.external_modules/in/web.yaml", ".external_modules/sub/web.yaml", "vendor/mod/.external_modules/in/web.yaml", "vendor/mod/web.yaml"]);
+    // Not checked out, git lists the directory alone; whatever stands there is read.
+    gitIn(top, "clone", "-q", dir, clone);
+    assert.deepEqual(files(clone), []);
+    mkdirSync(path.join(clone, ".external_modules/sub/.external_modules"), { recursive: true });
+    writeFileSync(path.join(clone, ".external_modules/sub/web.yaml"), WEB);
+    writeFileSync(path.join(clone, ".external_modules/sub/.external_modules/web.yaml"), WEB);
+    assert.deepEqual(files(clone), [".external_modules/sub/.external_modules/web.yaml", ".external_modules/sub/web.yaml"]);
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
+});
+
+test("git's pathspec variables do not change which files are tracked", () => {
+  const dir = withDir({ ".external_modules/app/web.yaml": WEB });
+  try {
+    commitAll(dir);
+    for (const k of ["GIT_LITERAL_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"]) {
+      const was = process.env[k];
+      process.env[k] = "1";
+      try {
+        assert.deepEqual(files(dir), [".external_modules/app/web.yaml"], k);
+      } finally {
+        if (was === undefined) delete process.env[k];
+        else process.env[k] = was;
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a directory skipped by name because git could not say is named in the report", () => {
+  const named = (r) => r.skippedByName?.directories;
+  const plain = withDir({ "tf/.external_modules/app/web.yaml": WEB });
+  const repo = withDir({ ".external_modules/app/web.yaml": WEB });
+  try {
+    assert.deepEqual(named(scanProject(plain)), [path.join("tf", ".external_modules")]);
+    commitAll(repo);
+    assert.equal(named(scanProject(repo)), undefined);
+    // The refused ownership check: git exits 128 with the repository there.
+    const refused = () => ({ status: 128, stdout: "", stderr: "fatal: detected dubious ownership" });
+    assert.deepEqual(named(scanProject(repo, { run: refused })), [".external_modules"]);
+  } finally {
+    rmSync(plain, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

@@ -117,6 +117,32 @@ test("a slash in JavaScript and Ruby: a regular expression hides nothing, and a 
     // After `)` it can be both. Read as a division, the backtick opens a template.
     ["a.js", `if (a) /${B}/.test(b) // ${DSN}`, [1]],
   ]);
+  // A value divides, whatever sign it ends with, and the string after it is a string.
+  const values = {
+    ts: ["n!", "n!!", "f()!", "(n)!", "a[0]!", "obj?.b!", "x.in!", "this.#n!", "n\n!", "n as Id<number>", "n as A<B<number>>", "this.#in", "this.#n", "1.", "i++", "i--", "n as number", "x.return", `${B}a${B}`],
+    rb: ["n!", "n?", "a.n!", "a.n?", "@in", "@@in", "$in", ":in", ":n?", "A::in", "@n", "x.in", "f()", "a[0]"],
+  };
+  for (const value of values.ts) each([["a.ts", `q = ${value} / 2; s = "/ // ${DSN}";`, [value.split("\n").length]]]);
+  for (const value of values.rb) each([["a.rb", `q = ${value} / 2; s = "/ # ${DSN}"`, [1]]]);
+  each([
+    // Where a regular expression can only start, the comment after it is one.
+    ["a.ts", `return !/["']/.test(x) // ${DSN}`, []],
+    ["a.ts", `a && !/["']/.test(x) // ${DSN}`, []],
+    ["a.ts", `f(!/["']/.test(x)); // ${DSN}`, []],
+    ["a.ts", `if (a != /["']/) b(); // ${DSN}`, []],
+    ["a.ts", `f = (x) => /["']/.test(x); // ${DSN}`, []],
+    ["a.ts", `a = [.../["']/.source]; // ${DSN}`, []],
+    ["a.ts", `export default /["']/; // ${DSN}`, []],
+    ["a.rb", `x = a.match? /["']/ # ${DSN}`, []],
+    ["a.rb", `x = !/["']/.match(a) # ${DSN}`, []],
+    ["a.rb", `x = a[0] ?(1):/["']/ # ${DSN}`, []],
+    // One of the two slashes in doubt divides and the other does not.
+    ["a.ts", `if (a) !/["']/.test(b) / c! / 2; s = "/ // ${DSN}";`, [1]],
+    ["a.ts", `if (a) !/["']/.test(b) / c! / 2; s = "/ /* ${DSN} */";`, [1]],
+    ["a.ts", `if (a) !/["'${B}]/.test(b);\nc! /* ${B} */ / d; s = "/ // ${DSN}";`, [2]],
+    // One slash in doubt on a line takes nothing from the next.
+    ["a.ts", `q = n! / 2;\nr = (n) / 2;\n// ${DSN}\nt(); // ${DSN}`, []],
+  ]);
 });
 
 test("where a string or comment never ends, the text is searched", () => {
@@ -180,7 +206,7 @@ test("comments are ranges in the source, in order", () => {
 test("one long line of comment signs is read in a moment", () => {
   // Looking ahead to the end of the line or the next `*/` at every sign took more than 100 seconds for 1 MB.
   const end = "\n*/";
-  for (const [unit, extension] of [["a/* ", ".js"], ["= / [", ".js"], [" /a", ".rb"], [`${B}\${`, ".js"], ['f"{', ".py"]]) {
+  for (const [unit, extension] of [["a/* ", ".js"], ["= / [", ".js"], [" /a", ".rb"], ["a! / ", ".ts"], ["a> /[", ".ts"], ["1./", ".js"], ["a? /", ".rb"], [":a? / ", ".rb"], [`${B}\${`, ".js"], ['f"{', ".py"]]) {
     const source = unit.repeat(Math.round(1_000_000 / unit.length)) + end;
     const start = performance.now();
     commentsOf(source, extension);

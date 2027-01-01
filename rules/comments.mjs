@@ -4,7 +4,7 @@
 // code, in a string or in a comment. It is no parser. Where it cannot tell, the text is not called a comment, and
 // so it is searched:
 //   - a `/` that may divide or may start a regular expression is read both ways, and only what is a comment in
-//     both readings is one;
+//     both readings is one. After two such signs on one line nothing on it is, since one may divide and the other not;
 //   - after a string of several lines or a block comment that never ends, nothing more is a comment;
 //   - a plain string that does not end on its line ends there.
 //
@@ -36,7 +36,7 @@ const RB_CHARACTER = /\?\\?[^\s\w](?!\w)/y;
 const PAIRS = { "(": ")", "[": "]", "{": "}", "<": ">" };
 
 // Words after which a `/` starts a regular expression, and those that can also be a name.
-const JS_BEFORE_REGEX = /^(?:return|typeof|instanceof|in|new|delete|void|throw|case|do|else)$/;
+const JS_BEFORE_REGEX = /^(?:return|typeof|instanceof|in|new|delete|void|throw|case|default|do|else)$/;
 const JS_MAYBE_BEFORE_REGEX = /^(?:of|yield|await)$/;
 const RB_BEFORE_REGEX = /^(?:if|unless|while|until|and|or|not|return|when|then|elsif|else|do|in)$/;
 
@@ -68,7 +68,8 @@ function read(source, lang, doubtful) {
   const code = (inside) => ({ depth: 0, inside });
   const stack = [code(false)];
   // What came before a `/`: "operator" (a literal can follow), "value" (it cannot), or what leaves it in doubt:
-  // a closing "bracket", or a "name" (a method call in Ruby, a word such as `of` in JavaScript).
+  // a closing "bracket", or a "name" (a method call in Ruby, a word such as `of` in JavaScript). After a "method",
+  // a Ruby name that ends in `!` or `?`, the spaces around the sign decide.
   let before = "operator";
   let afterDot = false;
   let noRegexUntil = 0;
@@ -78,12 +79,16 @@ function read(source, lang, doubtful) {
   let fresh = true;
   let header = false;
 
+  // The signs in doubt on the line that ends at `until`, or on those a string or comment begun there goes on to.
+  const doubts = { until: -1, count: 0 };
+
   let i = 0;
   const open = (start, length, options) => {
     stack.push({ start, ...options });
     i += length;
   };
   const ended = (start, end, triple) => {
+    goesOn(start, end);
     if (stack.length === 1) strings.push({ start, end, triple: Boolean(triple) });
     before = "value";
     afterDot = false;
@@ -91,10 +96,19 @@ function read(source, lang, doubtful) {
   };
   const spaceBefore = (index) => index === 0 || /\s/.test(source[index - 1]);
   // In Ruby a literal after a name has a space before it and none after: `split /x/`, and not `a / b`.
-  const literalStarts = (index) =>
-    before === "operator" ||
-    (doubtful && before === "bracket") ||
-    (doubtful && before === "name" && (!lang.ruby || (spaceBefore(index) && !/[\s=]/.test(source[index + 1] ?? " "))));
+  const spacedAsLiteral = (index) => spaceBefore(index) && !/[\s=]/.test(source[index + 1] ?? " ");
+  const literalStarts = (index) => {
+    if (before === "operator") return true;
+    if (before === "method") return spacedAsLiteral(index);
+    if (before === "value" || (before === "name" && lang.ruby && !spacedAsLiteral(index))) return false;
+    if (index > doubts.until) Object.assign(doubts, { until: lineEnd(index), count: 0 });
+    doubts.count++;
+    return doubtful;
+  };
+  const inDoubt = (index) => index <= doubts.until && doubts.count > 1;
+  const goesOn = (start, end) => {
+    if (start <= doubts.until && end > doubts.until) doubts.until = lineEnd(end);
+  };
   // Both are asked for again and again on one line, or before one `*/`, so the last answer is kept.
   let asked = { from: 0, end: -1 };
   const lineEnd = (index) => {
@@ -189,7 +203,7 @@ function read(source, lang, doubtful) {
     // Inside an f-string's field a `#` is a format, as in `{n:#x}`.
     if (source.startsWith(lang.line, i) && !(lang.python && top.inside)) {
       const end = lineEnd(i);
-      if (spaceBefore(i)) comments.push({ start: i, end });
+      if (spaceBefore(i) && !inDoubt(i)) comments.push({ start: i, end });
       i = end;
       continue;
     }
@@ -202,7 +216,8 @@ function read(source, lang, doubtful) {
           certainUntil = Math.min(certainUntil, i);
           break;
         }
-        comments.push({ start: i, end: close + 2 });
+        if (!inDoubt(i)) comments.push({ start: i, end: close + 2 });
+        goesOn(i, close + 2);
         i = close + 2;
         continue;
       }
@@ -235,7 +250,7 @@ function read(source, lang, doubtful) {
 
     if (lang.ruby) {
       // A global such as `$'`, and an operator's own name, `:/`.
-      if ((c === "$" && /[^\w\s]/.test(source[i + 1] ?? " ")) || (c === ":" && /^[/%`](?!\w)/.test(source.slice(i + 1, i + 3)))) {
+      if ((c === "$" && /[^\w\s]/.test(source[i + 1] ?? " ")) || (c === ":" && before !== "value" && before !== "bracket" && /^[/%`](?!\w)/.test(source.slice(i + 1, i + 3)))) {
         i += 2;
         before = "value";
         continue;
@@ -292,7 +307,10 @@ function read(source, lang, doubtful) {
     if (word) {
       if (lang.python && fresh && /^(?:def|class|async)$/.test(word)) header = true;
       fresh = false;
-      if (afterDot) before = lang.ruby ? "name" : "value";
+      const sign = source[i - 1];
+      if (afterDot) before = lang.ruby && !/^\d/.test(word) ? "name" : "value";
+      else if (lang.ruby ? sign === "@" || sign === "$" : sign === "#") before = "value";
+      else if (lang.ruby && sign === ":") before = source[i - 2] === ":" ? "name" : "bracket";
       else if (lang.javascript) before = JS_BEFORE_REGEX.test(word) ? "operator" : JS_MAYBE_BEFORE_REGEX.test(word) ? "name" : "value";
       else if (word === "def" || /^\d/.test(word)) before = "value";
       else before = RB_BEFORE_REGEX.test(word) ? "operator" : "name";
@@ -302,9 +320,21 @@ function read(source, lang, doubtful) {
     }
 
     fresh = false;
-    afterDot = c === ".";
-    // `i++ / 2`, and `a + +/x/`.
-    before = (c === "+" || c === "-") && source[i - 1] === c ? "bracket" : "operator";
+    const spread = c === "." && source.startsWith("..", i - 2);
+    afterDot = c === "." && !spread;
+    const doubled = (c === "+" || c === "-") && source[i - 1] === c; // `i++ / 2`, and `a + +/x/`
+    if (lang.ruby) {
+      const endsName = (c === "!" || c === "?") && /[\w\u0080-\uffff]/.test(source[i - 1]);
+      if (endsName && before === "name") before = "method";
+      else if (!(endsName && before === "bracket")) before = "operator"; // a symbol such as `:a?` stays in doubt
+    } else if (c === "." && !spread) {
+      before = "value"; // `1. / 2`
+    } else if (doubled || (c === "!" && before !== "operator") || (c === ">" && source[i - 1] !== "=")) {
+      // TypeScript: `n! / 2`, and `n as Id<number> / 2`.
+      before = "bracket";
+    } else {
+      before = "operator";
+    }
     if (c === "(" || c === "[" || c === "{") {
       top.depth++;
     } else if (c === ")" || c === "]" || c === "}") {

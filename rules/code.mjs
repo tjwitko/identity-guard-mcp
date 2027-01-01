@@ -221,7 +221,10 @@ const RULES = [
     // tests; the 55 in Python files were unchanged and nothing was new.
     files: /\.py$/,
     re: new RegExp(
-      String.raw`(?<=[(,]\s*|^[ \t]*(?:\w+\.)*)(?:\w+_)?auth\s*=\s*\(\s*\(?\s*${TUPLE_ELEM},`,
+      // What comes before is looked at only where the name is, and the blanks inside are matched in one way only, or
+      // the time would grow with the square of a run of blanks, or faster.
+      String.raw`\b(?=(?:\w+_)?auth\s*=)(?<=[(,]\s*|^[ \t]*(?:\w+\.)*)` +
+        String.raw`(?:\w+_)?auth\s*=\s*\(\s*(?:\(\s*)?(?=\S)${TUPLE_ELEM},`,
       "gm",
     ),
     ...BASIC_AUTH,

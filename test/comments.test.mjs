@@ -187,3 +187,16 @@ test("one long line of comment signs is read in a moment", () => {
     assert.ok(performance.now() - start < 20_000, `${extension}: ${unit}`);
   }
 });
+
+test("a long run of blanks is searched in a moment", () => {
+  const auth = (rest) => given("auth", rest);
+  for (const source of ["\n".repeat(150_000), `${T}a${T}\n`.repeat(150_000), `f(${auth("(")}${" ".repeat(5_000)})`]) {
+    const start = performance.now();
+    assert.deepEqual(found(source, "a.py"), []);
+    assert.ok(performance.now() - start < 10_000, JSON.stringify(source.slice(0, 20)));
+  }
+  // Blanks in all the places where they can be.
+  const line = (source) => [["a.py", source, [source.split("\n").findIndex((l) => l.includes("auth")) + 1]]];
+  each(line(`f(a,\n\n  ${["auth", "(", "(", "u", ",", "p))"].join(" \n ").replace("auth", "auth =")})`));
+  each(line(`  s.${auth("( u, p)")}`));
+});

@@ -18,7 +18,7 @@ No external binary; `yaml` is the only non-MCP dependency.
 - `rules/code.mjs` — the anti-pattern half
 - `rules/comments.mjs` — what is a comment, by the file's own language
 - `rules/taxonomy.mjs` — categories, and the verified annotation/CSI-driver lists
-- `test/rules.test.mjs` — 79 tests, with `test/kubernetes.test.mjs`, `test/paths.test.mjs`,
+- `test/rules.test.mjs` — 80 tests, with `test/kubernetes.test.mjs`, `test/paths.test.mjs`,
   `test/lines.test.mjs` and `test/comments.test.mjs`
 
 ## Things to know

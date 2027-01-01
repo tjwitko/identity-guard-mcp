@@ -196,7 +196,7 @@ Only `PATH`, `HOME` and `SCAN_ROOT` survive startup. Everything else in `process
 
 ```bash
 npm install
-npm test          # 60 tests
+npm test          # 63 tests
 ```
 
 ---

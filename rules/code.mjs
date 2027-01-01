@@ -43,6 +43,9 @@ function strip(source) {
   return { text, indexInSource };
 }
 
+// A file's lines without their ends, CRLF or LF: `.` and `$` in a pattern do not pass over a \r.
+const linesOf = (source) => source.split(/\r?\n/);
+
 function lineOf(source, index) {
   return source.slice(0, index).split("\n").length;
 }
@@ -57,7 +60,7 @@ function lineOf(source, index) {
 const ALLOW_MARKER = /identity-guard:allow(?:\s+(.*))?$/;
 
 function allowedOnLine(source, line) {
-  const text = source.split("\n")[line - 1] || "";
+  const text = linesOf(source)[line - 1] || "";
   const m = ALLOW_MARKER.exec(text);
   return m ? { reason: (m[1] || "").trim() || "no reason given" } : null;
 }
@@ -235,7 +238,7 @@ const SECRET_ISH = /(PASSWORD|PASSWD|SECRET|TOKEN|ACCESS_KEY|APIKEY|API_KEY|CRED
 
 export function scanDockerfile(source, file, allowances = []) {
   const findings = [];
-  const lines = source.split("\n");
+  const lines = linesOf(source);
 
   for (let i = 0; i < lines.length; i++) {
     const m = /^\s*(ENV|ARG)\s+(.*)$/i.exec(lines[i]);

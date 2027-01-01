@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { scanCode } from "../rules/code.mjs";
+import { scanCode, scanDockerfile } from "../rules/code.mjs";
+import { kubernetesAllowances } from "../rules/kubernetes.mjs";
 
 // The line of a code finding. What the rules look for is put together here, so that no line of this file is
 // a finding itself.
@@ -51,4 +52,42 @@ test("an allow marker holds for the line it is on, below a comment of several li
 test("a password beside a connection call is found with a long comment between them", () => {
   const source = `connect(\n  """${"a line of text\n".repeat(60)}"""\n  ${given("password", "p")})`;
   assert.deepEqual(scanCode(source, "a.py").map((f) => [f.ruleId, f.line]), [["auth.password-connect", 63]]);
+});
+
+// CRLF and LF: one answer for each, markers and their reasons included.
+const ENDS = { LF: "\n", CRLF: "\r\n" };
+const allow = (text) => ["identity-guard", `allow ${text}`].join(":");
+
+test("code with CRLF line ends gives the findings and allowances of the same code with LF", () => {
+  for (const [name, end] of Object.entries(ENDS)) {
+    const source = [`a = "${dsnAt("a")}"`, `b = "${dsnAt("b")}"  # ${allow("a fixture")}`, `c = "${dsnAt("c")}"`, ""].join(end);
+    const allowances = [];
+    assert.deepEqual(scanCode(source, "a.py", allowances).map((f) => f.line), [1, 3], name);
+    assert.deepEqual(allowances.map((a) => [a.line, a.reason]), [[2, "a fixture"]], name);
+  }
+});
+
+test("a Dockerfile with CRLF line ends gives the findings and allowances of the same one with LF", () => {
+  for (const [name, end] of Object.entries(ENDS)) {
+    const source = [
+      "FROM alpine",
+      `ENV ${given("DB_PASSWORD", "x")}`,
+      "ARG NPM_TOKEN",
+      `ENV ${given("API_TOKEN", "x")} # ${allow("a fixture")}`,
+      "ENV PORT=80",
+      "",
+    ].join(end);
+    const allowances = [];
+    assert.deepEqual(scanDockerfile(source, "Dockerfile", allowances).map((f) => [f.line, f.severity]), [[2, "critical"], [3, "high"]], name);
+    assert.deepEqual(allowances.map((a) => [a.line, a.reason]), [[4, "a fixture"]], name);
+  }
+});
+
+test("a manifest's allow marker reads the same with CRLF line ends, and still needs its reason", () => {
+  for (const [name, end] of Object.entries(ENDS)) {
+    const source = [`# ${allow("identity.secret-as-auth  an inbound HMAC")}`, `# ${allow("identity.unbound")}`, "env:"].join(end);
+    const { allowed, refused } = kubernetesAllowances(source);
+    assert.deepEqual([...allowed], [["identity.secret-as-auth", "an inbound HMAC"]], name);
+    assert.deepEqual(refused.map((r) => r.ruleId), ["identity.unbound"], name);
+  }
 });

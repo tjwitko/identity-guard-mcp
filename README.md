@@ -112,6 +112,9 @@ have no keyword arguments and `(a, b)` there is the comma operator, so a JS vari
 named `auth` — `auth = (log("x"), token)`, `this.auth = (refresh(), session.token)` — is never a
 finding. Basic auth in JS is found by the `Authorization: Basic` header and the `BasicAuth` classes.
 
+Comments and Python docstrings are not searched; strings are, and what is a comment goes by the file's own
+language.
+
 **Advisory** — `identity.unbound`: a non-default ServiceAccount with nothing in the manifests
 binding it to an identity.
 
@@ -196,7 +199,7 @@ Only `PATH`, `HOME` and `SCAN_ROOT` survive startup. Everything else in `process
 
 ```bash
 npm install
-npm test          # 64 tests
+npm test          # 79 tests
 ```
 
 ---

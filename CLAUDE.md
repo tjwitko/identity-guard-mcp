@@ -16,9 +16,10 @@ No external binary; `yaml` is the only non-MCP dependency.
 - `lib/scan.mjs` — the walker, the two-pass manifest handling, `.identity-exception`
 - `rules/kubernetes.mjs` — the positive half; the interesting logic
 - `rules/code.mjs` — the anti-pattern half
+- `rules/comments.mjs` — what is a comment, by the file's own language
 - `rules/taxonomy.mjs` — categories, and the verified annotation/CSI-driver lists
-- `test/rules.test.mjs` — 64 tests, with `test/kubernetes.test.mjs`, `test/paths.test.mjs` and
-  `test/lines.test.mjs`
+- `test/rules.test.mjs` — 79 tests, with `test/kubernetes.test.mjs`, `test/paths.test.mjs`,
+  `test/lines.test.mjs` and `test/comments.test.mjs`
 
 ## Things to know
 
@@ -53,7 +54,13 @@ No external binary; `yaml` is the only non-MCP dependency.
 - **A line is counted in the file, not in the text the rules search.** `strip()` takes comments out and gives
   `indexInSource()` with the result. The line decides both what is reported and which `identity-guard:allow`
   applies. Don't leave line breaks in place of a comment instead: the "nearby" conditions measure a distance
-  in characters, and a docstring between `connect(` and `password=` would push them apart.
+  in characters, and a docstring between `connect(` and `password=` would push them apart. For the same reason
+  `near()` leaves out strings in three quotes, all but the one a match is in.
+- **Where `rules/comments.mjs` cannot tell, the text is searched.** Cutting too much hides code and nothing says
+  so; cutting too little gives a finding somebody can see. Checked 2027-01-01 against the languages' own parsers
+  on installed packages and standard libraries: 1,845 Python files (tokenize and ast), 6,521 JavaScript (acorn),
+  1,455 Ruby (Prism) and 3,549 Go (go/scanner), and nothing was cut that they do not call a comment or a
+  docstring. Do that again after a change there.
 - **Two escape hatches, and the line-level one is the important one.** `identity-guard:allow
   <reason>` on the line handles the self-referential cases — a rule file necessarily contains the
   patterns it detects, a test necessarily contains the thing under test. Excusing whole

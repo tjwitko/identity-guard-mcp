@@ -121,7 +121,7 @@ test("does not flag a password field far from any connection call", () => {
 
 test("ignores commented-out code", () => {
   assert.deepEqual(scanCode(`# conn = psycopg2.connect(password="x")\n`, "a.py"), []); // identity-guard:allow test material
-  assert.deepEqual(scanCode(`"""example: boto3.client(aws_access_key_id="X")"""\n`, "a.py"), []);
+  assert.deepEqual(scanCode(`"""example: boto3.client(aws_access_key_id="X")"""\n`, "a.py"), []); // identity-guard:allow test material
 });
 
 test("clean code that relies on the credential chain passes", () => {

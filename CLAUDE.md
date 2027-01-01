@@ -17,7 +17,8 @@ No external binary; `yaml` is the only non-MCP dependency.
 - `rules/kubernetes.mjs` — the positive half; the interesting logic
 - `rules/code.mjs` — the anti-pattern half
 - `rules/taxonomy.mjs` — categories, and the verified annotation/CSI-driver lists
-- `test/rules.test.mjs` — 48 tests (with `test/kubernetes.test.mjs` and `test/paths.test.mjs`)
+- `test/rules.test.mjs` — 64 tests, with `test/kubernetes.test.mjs`, `test/paths.test.mjs` and
+  `test/lines.test.mjs`
 
 ## Things to know
 
@@ -49,6 +50,10 @@ No external binary; `yaml` is the only non-MCP dependency.
   the name to match on, and that is the *usual* way to pass a build secret via `--build-arg`.
   Also `ENV A=1 B=2` declares two variables in one instruction. Both are why the Dockerfile scan
   is line-based rather than one pattern.
+- **A line is counted in the file, not in the text the rules search.** `strip()` takes comments out and gives
+  `indexInSource()` with the result. The line decides both what is reported and which `identity-guard:allow`
+  applies. Don't leave line breaks in place of a comment instead: the "nearby" conditions measure a distance
+  in characters, and a docstring between `connect(` and `password=` would push them apart.
 - **Two escape hatches, and the line-level one is the important one.** `identity-guard:allow
   <reason>` on the line handles the self-referential cases — a rule file necessarily contains the
   patterns it detects, a test necessarily contains the thing under test. Excusing whole

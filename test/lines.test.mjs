@@ -67,6 +67,16 @@ test("code with CRLF line ends gives the findings and allowances of the same cod
   }
 });
 
+test("what is near a match is as near with CRLF line ends as with LF", () => {
+  // 76 lines of two characters and a line end between the two: with LF, just about as far as the rules look.
+  const between = Array(76).fill("a,");
+  for (const [name, end] of Object.entries(ENDS)) {
+    const source = ["connect(", ...between, `${given("password", "p")})`].join(end);
+    assert.deepEqual(scanCode(source, "a.py").map((f) => f.line), [78], name);
+    assert.deepEqual(scanCode(["AssumeRole(", ...between, `${given("aws_access_key_id", "k")})`].join(end), "a.py"), [], name);
+  }
+});
+
 test("a Dockerfile with CRLF line ends gives the findings and allowances of the same one with LF", () => {
   for (const [name, end] of Object.entries(ENDS)) {
     const source = [

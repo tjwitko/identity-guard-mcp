@@ -184,7 +184,9 @@ const RULES = [
   },
 ];
 
-export function scanCode(source, file, allowances = []) {
+export function scanCode(original, file, allowances = []) {
+  // CRLF as LF, before anything is measured: the "nearby" conditions count characters. Lines keep their numbers.
+  const source = original.replace(/\r\n/g, "\n");
   const { text: clean, indexInSource } = strip(source);
   const findings = [];
   // One call site is one finding. `boto3.client(..., aws_access_key_id=, aws_secret_access_key=)`

@@ -5,17 +5,42 @@
 // understand the program. A rule that guesses produces findings nobody trusts, and an untrusted
 // security check gets switched off.
 
-const STRIP_COMMENTS = [
-  [/"""[\s\S]*?"""/g, ""],   // python docstrings
-  [/'''[\s\S]*?'''/g, ""],
-  [/\/\*[\s\S]*?\*\//g, ""], // block comments
-  [/(^|\s)(#|\/\/).*$/gm, "$1"],
+// Each match is removed, except its first group.
+const COMMENTS = [
+  /()"""[\s\S]*?"""/g, // python docstrings
+  /()'''[\s\S]*?'''/g,
+  /()\/\*[\s\S]*?\*\//g, // block comments
+  /(^|\s)(?:#|\/\/).*$/gm,
 ];
 
+// The source without its comments, which is what the rules search, and `indexInSource`, which takes a
+// position in it back to the one in the source. A docstring or block comment takes its line breaks with it,
+// so a line has to be counted in the source. Line breaks are not left in its place: the "nearby" conditions
+// of some rules measure a distance in characters, and it would grow with every comment in between.
 function strip(source) {
-  let s = source;
-  for (const [re, to] of STRIP_COMMENTS) s = s.replace(re, to);
-  return s;
+  let text = source;
+  const passes = []; // the last first, which is the order to undo them in
+  for (const re of COMMENTS) {
+    const cuts = [];
+    let removed = 0;
+    text = text.replace(re, (whole, kept, offset) => {
+      const length = whole.length - kept.length;
+      cuts.push({ at: offset + kept.length - removed, length });
+      removed += length;
+      return kept;
+    });
+    passes.unshift(cuts);
+  }
+  const indexInSource = (index) =>
+    passes.reduce((i, cuts) => {
+      let before = 0;
+      for (const { at, length } of cuts) {
+        if (at > i) break;
+        before += length;
+      }
+      return i + before;
+    }, index);
+  return { text, indexInSource };
 }
 
 function lineOf(source, index) {
@@ -157,7 +182,7 @@ const RULES = [
 ];
 
 export function scanCode(source, file, allowances = []) {
-  const clean = strip(source);
+  const { text: clean, indexInSource } = strip(source);
   const findings = [];
   // One call site is one finding. `boto3.client(..., aws_access_key_id=, aws_secret_access_key=)`
   // matches twice on the same line and reporting it twice just makes the list harder to read.
@@ -173,7 +198,7 @@ export function scanCode(source, file, allowances = []) {
       const window = clean.slice(Math.max(0, m.index - 240), m.index + 120);
       if (rule.requiresNearby && !rule.requiresNearby.test(window)) continue;
       if (rule.excludeNearby && rule.excludeNearby.test(window)) continue;
-      const line = lineOf(clean, m.index);
+      const line = lineOf(source, indexInSource(m.index));
       const key = `${rule.id}:${line}`;
       if (seen.has(key)) continue;
       seen.add(key);

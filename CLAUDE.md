@@ -18,8 +18,8 @@ No external binary; `yaml` is the only non-MCP dependency.
 - `rules/code.mjs` — the anti-pattern half
 - `rules/comments.mjs` — what is a comment, by the file's own language
 - `rules/taxonomy.mjs` — categories, and the verified annotation/CSI-driver lists
-- `test/rules.test.mjs` — 80 tests, with `test/kubernetes.test.mjs`, `test/paths.test.mjs`,
-  `test/lines.test.mjs` and `test/comments.test.mjs`
+- `test/rules.test.mjs` — 114 tests, with `test/kubernetes.test.mjs`, `test/paths.test.mjs`,
+  `test/lines.test.mjs`, `test/comments.test.mjs` and `test/exceptions.test.mjs`
 
 ## Things to know
 
@@ -74,11 +74,17 @@ No external binary; `yaml` is the only non-MCP dependency.
   file, because it had no delete tool. Both moves exempted the whole project and `scanProject`
   returned `clean: true` — the exemption was visible in the report and invisible in the field
   anything downstream reads. Two consequences now baked in, and neither should be relaxed:
-  `exceptionFor()` returns the first non-empty, **non-comment** line or `null`, so a blank or
+  `exceptionFor()` takes the first non-empty, **non-comment** line as the reason, so a blank or
   comment-only file exempts nothing; and an exception at the **scan root** is refused outright and
   recorded in `refusedExemptions`, because at the root the scope of "this one directory, for this
   reason" is the entire project. A repo that genuinely is one bootstrap path must place the file
   per-directory. That is the intended cost.
+- **A line with one of four placeholders left in it is not a reason**, and the first line decides: a filled in
+  one below it does not help. Only those four, because people do write `<script>` or `List<String>` in a
+  reason. wolfproof reads the same file, so the rule has to be the same there: `test/exception-lines.json`
+  is the table for both, and a change to the rule is a change to that file first. Every refused file is
+  in `refusedExemptions` with a `why` that says what is missing and no more: it must not read as
+  instructions for getting a directory skipped.
 - **The exception filename is hardcoded in two sibling repos**, so a rename here silently reopens
   the hole. `local-delegate-mcp`'s `GUARD_CONFIG_FILES` stops a model writing its own exemption,
   and `local-copilot-stack`'s `validate.mjs` names it in the staged-suppression list. Neither can

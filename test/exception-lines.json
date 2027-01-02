@@ -1,0 +1,229 @@
+{
+  "about": "What the text of a marker file gives. `reason`: the line that counts, or null when the marker is refused and the folder is checked. `line` and `placeholders`: for a refused line, the line and what is still to fill in, each once, as written. Neither: the file has no line that gives a reason.",
+  "cases": [
+    {
+      "name": "a line that is filled in",
+      "text": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.\n",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "no newline at the end",
+      "text": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "CRLF line ends",
+      "text": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.\r\n",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "a byte order mark",
+      "text": "﻿chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.\n",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "spaces around the line",
+      "text": "  chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.  \n",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "comments and blank lines before the line",
+      "text": "# note\n\nchart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.\n",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "more lines after it",
+      "text": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.\nmore\n",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "one word",
+      "text": "fixtures\n",
+      "reason": "fixtures"
+    },
+    {
+      "name": "other angle brackets",
+      "text": "fixture for <script> injection\n",
+      "reason": "fixture for <script> injection"
+    },
+    {
+      "name": "a generic type",
+      "text": "generic List<String> samples\n",
+      "reason": "generic List<String> samples"
+    },
+    {
+      "name": "YYYY-MM-DD without brackets",
+      "text": "Dates are in YYYY-MM-DD form on purpose\n",
+      "reason": "Dates are in YYYY-MM-DD form on purpose"
+    },
+    {
+      "name": "the words without brackets",
+      "text": "the name and version of who read it, and where\n",
+      "reason": "the name and version of who read it, and where"
+    },
+    {
+      "name": "brackets that hold more than the placeholder",
+      "text": "samples for <where clause> and <whom>\n",
+      "reason": "samples for <where clause> and <whom>"
+    },
+    {
+      "name": "a placeholder on a later line",
+      "text": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.\n<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.\n",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "a placeholder in a comment before the line",
+      "text": "# <name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.\nchart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.\n",
+      "reason": "chart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29."
+    },
+    {
+      "name": "nothing filled in",
+      "text": "<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.\n",
+      "reason": null,
+      "line": "<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.",
+      "placeholders": [
+        "<name and version>",
+        "<where>",
+        "<who>",
+        "<YYYY-MM-DD>"
+      ]
+    },
+    {
+      "name": "in quotes",
+      "text": "\"<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.\"\n",
+      "reason": null,
+      "line": "\"<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.\"",
+      "placeholders": [
+        "<name and version>",
+        "<where>",
+        "<who>",
+        "<YYYY-MM-DD>"
+      ]
+    },
+    {
+      "name": "in lower case",
+      "text": "<name and version>, copied from <where>. read by <who> on <yyyy-mm-dd>.\n",
+      "reason": null,
+      "line": "<name and version>, copied from <where>. read by <who> on <yyyy-mm-dd>.",
+      "placeholders": [
+        "<name and version>",
+        "<where>",
+        "<who>",
+        "<yyyy-mm-dd>"
+      ]
+    },
+    {
+      "name": "spaces inside the brackets",
+      "text": "copied from < where >\n",
+      "reason": null,
+      "line": "copied from < where >",
+      "placeholders": [
+        "< where >"
+      ]
+    },
+    {
+      "name": "only <name and version> left",
+      "text": "x <name and version> y\n",
+      "reason": null,
+      "line": "x <name and version> y",
+      "placeholders": [
+        "<name and version>"
+      ]
+    },
+    {
+      "name": "only <where> left",
+      "text": "x <where> y\n",
+      "reason": null,
+      "line": "x <where> y",
+      "placeholders": [
+        "<where>"
+      ]
+    },
+    {
+      "name": "only <who> left",
+      "text": "x <who> y\n",
+      "reason": null,
+      "line": "x <who> y",
+      "placeholders": [
+        "<who>"
+      ]
+    },
+    {
+      "name": "only <YYYY-MM-DD> left",
+      "text": "x <YYYY-MM-DD> y\n",
+      "reason": null,
+      "line": "x <YYYY-MM-DD> y",
+      "placeholders": [
+        "<YYYY-MM-DD>"
+      ]
+    },
+    {
+      "name": "two left",
+      "text": "chart.js 4.4.0, copied from npm. Read by <who> on <YYYY-MM-DD>.\n",
+      "reason": null,
+      "line": "chart.js 4.4.0, copied from npm. Read by <who> on <YYYY-MM-DD>.",
+      "placeholders": [
+        "<who>",
+        "<YYYY-MM-DD>"
+      ]
+    },
+    {
+      "name": "one that is there twice",
+      "text": "<who> and <who>\n",
+      "reason": null,
+      "line": "<who> and <who>",
+      "placeholders": [
+        "<who>"
+      ]
+    },
+    {
+      "name": "a filled in line below it",
+      "text": "<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.\nchart.js 4.4.0, copied from npm. Read by Sam Lee on 2026-12-29.\n",
+      "reason": null,
+      "line": "<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.",
+      "placeholders": [
+        "<name and version>",
+        "<where>",
+        "<who>",
+        "<YYYY-MM-DD>"
+      ]
+    },
+    {
+      "name": "comments before it, CRLF",
+      "text": "# note\r\n<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.\r\n",
+      "reason": null,
+      "line": "<name and version>, copied from <where>. Read by <who> on <YYYY-MM-DD>.",
+      "placeholders": [
+        "<name and version>",
+        "<where>",
+        "<who>",
+        "<YYYY-MM-DD>"
+      ]
+    },
+    {
+      "name": "an empty file",
+      "text": "",
+      "reason": null
+    },
+    {
+      "name": "blank lines only",
+      "text": "  \n\t\n",
+      "reason": null
+    },
+    {
+      "name": "comments only",
+      "text": "# later\n  # and later\n",
+      "reason": null
+    },
+    {
+      "name": "comments only, CRLF",
+      "text": "# later\r\n",
+      "reason": null
+    },
+    {
+      "name": "comments only, after a byte order mark",
+      "text": "﻿# later\n",
+      "reason": null
+    }
+  ]
+}

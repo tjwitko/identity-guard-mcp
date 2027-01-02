@@ -40,7 +40,7 @@ code and it fell through both scanners.
 ### Install
 
 ```bash
-npm install --save-dev github:tjwitko/identity-guard-mcp#v1.0.6
+npm install --save-dev github:tjwitko/identity-guard-mcp#v1.1.0
 ```
 
 ### Register it with an MCP client
@@ -213,7 +213,7 @@ Only `PATH`, `HOME` and `SCAN_ROOT` survive startup. Everything else in `process
 
 ```bash
 npm install
-npm test          # 80 tests
+npm test          # 114 tests
 ```
 
 ---

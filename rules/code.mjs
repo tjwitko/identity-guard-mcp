@@ -5,49 +5,94 @@
 // understand the program. A rule that guesses produces findings nobody trusts, and an untrusted
 // security check gets switched off.
 
-// Each match is removed, except its first group.
-const COMMENTS = [
-  /()"""[\s\S]*?"""/g, // python docstrings
-  /()'''[\s\S]*?'''/g,
-  /()\/\*[\s\S]*?\*\//g, // block comments
-  /(^|\s)(?:#|\/\/).*$/gm,
-];
+import path from "path";
 
-// The source without its comments, which is what the rules search, and `indexInSource`, which takes a
-// position in it back to the one in the source. A docstring or block comment takes its line breaks with it,
-// so a line has to be counted in the source. Line breaks are not left in its place: the "nearby" conditions
-// of some rules measure a distance in characters, and it would grow with every comment in between.
-function strip(source) {
-  let text = source;
-  const passes = []; // the last first, which is the order to undo them in
-  for (const re of COMMENTS) {
-    const cuts = [];
-    let removed = 0;
-    text = text.replace(re, (whole, kept, offset) => {
-      const length = whole.length - kept.length;
-      cuts.push({ at: offset + kept.length - removed, length });
-      removed += length;
-      return kept;
-    });
-    passes.unshift(cuts);
+import { commentsOf } from "./comments.mjs";
+
+// A list of ranges as a function: how many characters of them lie before a position, and which range it is in.
+function measure(ranges) {
+  const before = [0]; // before[n]: the length of the first n ranges
+  for (const { start, end } of ranges) before.push(before.at(-1) + end - start);
+  return (index) => {
+    let low = 0;
+    let high = ranges.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (ranges[middle].end <= index) low = middle + 1;
+      else high = middle;
+    }
+    const range = ranges[low]?.start <= index ? ranges[low] : null;
+    return { length: before[low], range };
+  };
+}
+
+function without(source, ranges) {
+  const kept = [];
+  let from = 0;
+  for (const { start, end } of ranges) {
+    kept.push(source.slice(from, start));
+    from = end;
   }
-  const indexInSource = (index) =>
-    passes.reduce((i, cuts) => {
-      let before = 0;
-      for (const { at, length } of cuts) {
-        if (at > i) break;
-        before += length;
-      }
-      return i + before;
-    }, index);
-  return { text, indexInSource };
+  kept.push(source.slice(from));
+  return kept.join("");
+}
+
+const BACK = 240;
+const AHEAD = 120;
+
+// The source without its comments (rules/comments.mjs), which is what the rules search, with two functions.
+// `indexInSource` takes a position in it back to the one in the source: a docstring or block comment takes its
+// line breaks with it, so a line has to be counted in the source. `near` gives what is around a position in the
+// source, for the "nearby" conditions. Strings in three quotes are not in it, except the one the position is
+// in: a long SQL text between `connect(` and `password=` would put them out of each other's reach.
+function strip(source, file) {
+  const { comments, strings } = commentsOf(source, path.extname(file));
+  const text = without(source, comments);
+  const starts = []; // where each stretch of `text` starts, in `text` and in the source
+  let removed = 0;
+  for (const { start, end } of comments) {
+    starts.push({ at: start - removed, removed: removed + end - start });
+    removed += end - start;
+  }
+  const indexInSource = (index) => {
+    let low = 0;
+    let high = starts.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (starts[middle].at <= index) low = middle + 1;
+      else high = middle;
+    }
+    return index + (low ? starts[low - 1].removed : 0);
+  };
+
+  const triple = strings.filter((s) => s.triple);
+  const left = [...comments, ...triple].sort((a, b) => a.start - b.start);
+  const rest = without(source, left);
+  const measured = measure(left);
+  const near = (index) => {
+    const { length, range } = measured(index);
+    if (!range) return rest.slice(Math.max(0, index - length - BACK), index - length + AHEAD);
+    const at = range.start - length;
+    const start = Math.max(range.start, index - BACK);
+    const end = Math.min(range.end, index + AHEAD);
+    return (
+      rest.slice(Math.max(0, at - (BACK - (index - start))), at) +
+      source.slice(start, end) +
+      rest.slice(at, at + AHEAD - (end - index))
+    );
+  };
+  return { text, indexInSource, near };
 }
 
 // A file's lines without their ends, CRLF or LF: `.` and `$` in a pattern do not pass over a \r.
 const linesOf = (source) => source.split(/\r?\n/);
 
-function lineOf(source, index) {
-  return source.slice(0, index).split("\n").length;
+// Gives the number of the line a position is on.
+function lineCounter(source) {
+  const breaks = [];
+  for (let i = source.indexOf("\n"); i !== -1; i = source.indexOf("\n", i + 1)) breaks.push({ start: i, end: i + 1 });
+  const measured = measure(breaks);
+  return (index) => measured(index).length + 1;
 }
 
 // Line-precise opt-out, in the shape gitleaks already established with `gitleaks:allow`. A
@@ -59,8 +104,7 @@ function lineOf(source, index) {
 // rather than a silence.
 const ALLOW_MARKER = /identity-guard:allow(?:\s+(.*))?$/;
 
-function allowedOnLine(source, line) {
-  const text = linesOf(source)[line - 1] || "";
+function allowedOn(text) {
   const m = ALLOW_MARKER.exec(text);
   return m ? { reason: (m[1] || "").trim() || "no reason given" } : null;
 }
@@ -177,7 +221,10 @@ const RULES = [
     // tests; the 55 in Python files were unchanged and nothing was new.
     files: /\.py$/,
     re: new RegExp(
-      String.raw`(?<=[(,]\s*|^[ \t]*(?:\w+\.)*)(?:\w+_)?auth\s*=\s*\(\s*\(?\s*${TUPLE_ELEM},`,
+      // What comes before is looked at only where the name is, and the blanks inside are matched in one way only, or
+      // the time would grow with the square of a run of blanks, or faster.
+      String.raw`\b(?=(?:\w+_)?auth\s*=)(?<=[(,]\s*|^[ \t]*(?:\w+\.)*)` +
+        String.raw`(?:\w+_)?auth\s*=\s*\(\s*(?:\(\s*)?(?=\S)${TUPLE_ELEM},`,
       "gm",
     ),
     ...BASIC_AUTH,
@@ -187,7 +234,9 @@ const RULES = [
 export function scanCode(original, file, allowances = []) {
   // CRLF as LF, before anything is measured: the "nearby" conditions count characters. Lines keep their numbers.
   const source = original.replace(/\r\n/g, "\n");
-  const { text: clean, indexInSource } = strip(source);
+  const { text: clean, indexInSource, near } = strip(source, file);
+  const lineOf = lineCounter(source);
+  const lines = linesOf(source);
   const findings = [];
   // One call site is one finding. `boto3.client(..., aws_access_key_id=, aws_secret_access_key=)`
   // matches twice on the same line and reporting it twice just makes the list harder to read.
@@ -200,15 +249,16 @@ export function scanCode(original, file, allowances = []) {
     while ((m = rule.re.exec(clean))) {
       // Some rules only make sense next to a connection call — `password=` inside an unrelated
       // dict is noise, and noise is what gets a scanner disabled.
-      const window = clean.slice(Math.max(0, m.index - 240), m.index + 120);
+      const index = indexInSource(m.index);
+      const window = near(index);
       if (rule.requiresNearby && !rule.requiresNearby.test(window)) continue;
       if (rule.excludeNearby && rule.excludeNearby.test(window)) continue;
-      const line = lineOf(source, indexInSource(m.index));
+      const line = lineOf(index);
       const key = `${rule.id}:${line}`;
       if (seen.has(key)) continue;
       seen.add(key);
       // Checked against the original text: strip() has already removed the comment carrying it.
-      const allowed = allowedOnLine(source, line);
+      const allowed = allowedOn(lines[line - 1]);
       if (allowed) {
         allowances.push({ ruleId: rule.id, file, line, reason: allowed.reason });
         continue;
@@ -256,7 +306,7 @@ export function scanDockerfile(source, file, allowances = []) {
 
     for (const name of names) {
       if (!SECRET_ISH.test(name)) continue;
-      const allowed = allowedOnLine(source, i + 1);
+      const allowed = allowedOn(lines[i]);
       if (allowed) {
         allowances.push({ ruleId: "auth.dockerfile-credential", file, line: i + 1, reason: allowed.reason });
         continue;

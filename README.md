@@ -152,14 +152,28 @@ to pass its own scan.
 irreducible cases: a SPIRE server's own upstream CA, a third-party API that issues nothing but
 static keys, a bootstrap path.
 
-Two deliberate constraints on the directory form, both from an agent run that defeated an earlier
-version:
+Three deliberate constraints on the directory form. The first and the last come from an agent run that
+defeated an earlier version:
 
 - A blank or comment-only file exempts **nothing**. Told to remove an exemption, a model emptied the
   file instead, and an empty file used to exempt the directory.
-- An exception at the **scan root is refused** and reported in `refusedExemptions`. At the root, the
+- A first line that still holds one of the placeholders `<name and version>`, `<where>`, `<who>` or
+  `<YYYY-MM-DD>` exempts **nothing** either, in any letter case. Other text in angle brackets is fine.
+- An exception at the **scan root is refused**. At the root, the
   scope of "this one directory" is the entire project. A repository that genuinely is one bootstrap
   path must place the file per directory. That is the intended cost.
+
+A file refused for any of these is listed in `refusedExemptions`, and its directory is scanned:
+
+```json
+{
+  "path": "vendor",
+  "reason": "chart.js 4.4.0, copied from npm. Read by <who> on <YYYY-MM-DD>.",
+  "why": ".identity-exception is not filled in: its line still has <who> and <YYYY-MM-DD>. Nothing was skipped because of it."
+}
+```
+
+`reason` is the line the file gives, `""` when it has none, and `why` says what is wrong with it.
 
 ---
 
